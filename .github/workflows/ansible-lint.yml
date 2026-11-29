@@ -2,14 +2,6 @@ name: Ansible Lint
 
 on:
   pull_request:
-    paths:
-      - "ansible/**"
-      - "Taskfile.yml"
-      - ".ansible-lint"
-      - ".yamllint"
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".github/workflows/ansible-lint.yml"
   workflow_dispatch:
 
 jobs:
