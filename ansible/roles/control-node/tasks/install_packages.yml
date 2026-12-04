@@ -77,6 +77,12 @@
     state: latest
   delegate_to: localhost
 
+- name: Install Infisical CLI
+  community.general.homebrew:
+    name: infisical/get-cli/infisical
+    state: latest
+  delegate_to: localhost
+
 - name: Check if Longhorn CLI is already installed with correct version
   ansible.builtin.command: longhornctl version
   delegate_to: localhost
