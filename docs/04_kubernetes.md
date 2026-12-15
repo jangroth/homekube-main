@@ -226,7 +226,7 @@ kubectl certificate approve <name>
 ### Upgrade Kubernetes version
 
 1. Bump `kubernetes_version` in `ansible/group_vars/all.yml` (Renovate opens a PR for patch releases; minors are manual)
-2. Run `task 32-k8s-upgrade` — control plane first, then workers one at a time. Nodes are cordoned, not drained (decision 067), and each step is gated on Longhorn volume health. Pass `-- --limit pi0` to stage the control plane only.
+2. Run `task 32-k8s-upgrade` — control plane first, then workers one at a time. Nodes are cordoned, not drained ([homekube ADR-0016 (reboot by cordon)](https://github.com/jangroth/homekube/blob/main/docs/adr/0016-reboot-by-cordon.md)), and each step is gated on Longhorn volume health. Pass `-- --limit pi0` to stage the control plane only.
 3. Run `task verify-drift` to confirm all four nodes match
 
 ### verify-drift (`task verify-drift`)
