@@ -19,13 +19,14 @@ ArgoCD self-heals every app, so it is paused for the duration; on power-up it re
    kubectl get sts -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,POLICY:.spec.persistentVolumeClaimRetentionPolicy
    ```
 
-3. Pause ArgoCD:
+3. Stop every running Coder workspace, from the Coder UI or `coder stop <workspace>`. This needs Coder's Postgres, so it comes before the scale-down.
+4. Pause ArgoCD:
 
    ```shell
    kubectl -n argocd scale sts argocd-application-controller --replicas=0
    ```
 
-4. Scale every workload that mounts a Longhorn volume to 0. The volume list from step 1 names their PVCs; at the time of writing:
+5. Scale every workload that mounts a Longhorn volume to 0. The volume list from step 1 names their PVCs; at the time of writing:
 
    ```shell
    kubectl -n coder scale sts postgres --replicas=0
@@ -36,18 +37,16 @@ ArgoCD self-heals every app, so it is paused for the duration; on power-up it re
    kubectl -n observability patch prometheus prometheus-kube-prometheus-prometheus --type merge -p '{"spec":{"replicas":0}}'
    ```
 
-   Stop any running Coder workspace from the Coder UI.
-
-5. Re-run the volume list from step 1 until every volume is `detached`.
-6. Cordon all nodes: `kubectl cordon pi0 pi1 pi2 pi3`
-7. Shut down the workers, then pi0 once they no longer answer ping:
+6. Re-run the volume list from step 1 until every volume is `detached`.
+7. Cordon all nodes: `kubectl cordon pi0 pi1 pi2 pi3`
+8. Shut down the workers, then pi0 once they no longer answer ping:
 
    ```shell
    for n in pi1 pi2 pi3; do ssh homekube@$n sudo shutdown -h now; done
    ssh homekube@pi0 sudo shutdown -h now
    ```
 
-8. Wait for the green LEDs to stop, then cut power.
+9. Wait for the green LEDs to stop, then cut power.
 
 ## Power-up (human step)
 
@@ -60,5 +59,5 @@ ArgoCD self-heals every app, so it is paused for the duration; on power-up it re
    ```
 
 4. `root-app` has no automated sync: if it shows `OutOfSync` (changes merged while the cluster was down), sync it from the ArgoCD UI.
-5. Verify: every Application `Synced`/`Healthy`, every attached volume `healthy`, the workloads from shutdown step 4 back at 1/1.
+5. Verify: every Application `Synced`/`Healthy`, every attached volume `healthy`, the workloads from shutdown step 5 back at 1/1.
 6. Delete the pre-shutdown pods left in `Error`: `kubectl delete pods -A --field-selector=status.phase=Failed`
