@@ -13,11 +13,11 @@ service_cidr: "10.96.0.0/12"
 
 containerd_version: "2.4.3"
 
-etcdctl_version: "3.7.4"
+etcdctl_version: "3.7.5"
 
 kubernetes_version: "1.37.4"
 
-longhorn_version: "1.13.0"
+longhorn_version: "1.13.1"
 
 ssh_username: "homekube"
 
