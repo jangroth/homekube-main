@@ -38,4 +38,15 @@
       [keyfile]
       unmanaged-devices=interface-name:cilium*;interface-name:lxc*;interface-name:veth*
     mode: "0644"
-  notify: Restart NetworkManager (Cilium fix)
+  notify: Restart NetworkManager
+
+- name: Disable Wi-Fi power save
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/98-wifi.conf
+    content: |
+      # Power save hangs the brcmfmac firmware (homekube#155); takes effect on the next wlan0 activation.
+      [connection-wlan0]
+      match-device=interface-name:wlan0
+      wifi.powersave=2
+    mode: "0644"
+  notify: Restart NetworkManager
