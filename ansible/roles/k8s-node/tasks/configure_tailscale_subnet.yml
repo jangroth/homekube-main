@@ -3,6 +3,7 @@
   command: tailscale status --json
   register: tailscale_status
   changed_when: false
+  check_mode: false
 
 - name: Advertise LoadBalancer pool (Cilium LB-IPAM) via Tailscale subnet routing
   command: tailscale set --advertise-routes=192.168.86.240/28

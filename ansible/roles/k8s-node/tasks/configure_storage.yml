@@ -33,6 +33,7 @@
   register: iscsi_tcp_loaded
   changed_when: false
   failed_when: false
+  check_mode: false
 
 - name: Add dm_crypt to /etc/modules to load on boot
   lineinfile:
@@ -45,3 +46,4 @@
   register: dm_crypt_loaded
   changed_when: false
   failed_when: false
+  check_mode: false
