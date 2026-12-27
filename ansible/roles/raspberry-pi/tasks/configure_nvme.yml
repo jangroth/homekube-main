@@ -7,10 +7,6 @@
   vars:
     device: /dev/nvme0n1 # Make sure this is correct
 
-- name: Debug parted output
-  debug:
-    var: parted_output
-
 - name: Calculate the end of the new partition
   set_fact:
     end_sector: "{{ parted_output.stdout_lines | select('match', 'Disk /dev/nvme0n1: (\\d+)GB') | map('regex_replace', 'Disk /dev/nvme0n1: (\\d+)GB', '\\1') | map('int')
@@ -30,18 +26,15 @@
   vars:
     device: /dev/nvme0n1
 
-- name: Debug blkid output
-  debug:
-    var: blkid_output
-
 - name: Set PARTUUID fact
   set_fact:
-    partuuid: "{{ blkid_output.stdout_lines | select('match', '^PARTUUID=') | first | regex_replace('^PARTUUID=', '') if blkid_output.stdout_lines | select('match',
-      '^PARTUUID=') | first is defined else 'PARTUUID_NOT_FOUND' }}"
+    partuuid: "{{ blkid_output.stdout_lines | select('match', '^PARTUUID=') | map('regex_replace', '^PARTUUID=', '') | first | default('') }}"
 
-- name: Debug PARTUUID output
-  debug:
-    var: partuuid
+- name: Fail if the new partition has no PARTUUID
+  ansible.builtin.assert:
+    that: partuuid | length > 0
+    fail_msg: "blkid found no PARTUUID on /dev/nvme0n1p3"
+    quiet: true
 
 - name: Create the EXT4 filesystem on the new partition
   filesystem:
