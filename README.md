@@ -109,7 +109,7 @@ Projects have delete protection: remove it in the UI before a `terraform destroy
 
 ## Nightly routine
 
-A Claude Code cloud routine ("homekube-main - nightly todo", daily 14:00 UTC / 00:00 AEST) picks up one open tracker issue labelled `agent-safe` + `repo:homekube-main` and opens a PR for review. Its config lives in the repo:
+A Claude Code cloud routine ("homekube-main - nightly todo", daily 14:00 UTC / 00:00 AEST) picks up one open tracker issue labelled `ready-for-agent` + `repo:homekube-main` and opens a PR for review. Its config lives in the repo:
 
 - `.claude/routines/nightly-todo.md` — the routine's instructions and settings, including the exact routine prompt, which points to this file and authorises the branch, commit, push and PR
 - `.claude/routines/cloud-environment.md` — the cloud environment's settings: name, network allowlist, setup script
