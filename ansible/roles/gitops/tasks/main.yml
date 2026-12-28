@@ -14,14 +14,6 @@
     repo_url: "https://argoproj.github.io/argo-helm"
   delegate_to: localhost
 
-- name: Check if ArgoCD is already installed
-  kubernetes.core.helm_info:
-    name: argocd
-    release_namespace: argocd
-  delegate_to: localhost
-  register: gitops_argocd_release
-  failed_when: false
-
 - name: Install/Upgrade ArgoCD via Helm
   kubernetes.core.helm:
     name: argocd
@@ -34,14 +26,6 @@
       - "{{ role_path }}/files/argocd-helm-values.yaml"
     wait: true
   delegate_to: localhost
-  register: gitops_argocd_install_result
-
-- name: Display ArgoCD installation result
-  ansible.builtin.debug:
-    msg: |
-      ArgoCD {{ 'installed' if gitops_argocd_release.status is not defined else 'upgraded' }} successfully
-      Version: {{ argocd_helm_chart_version }}
-      Changed: {{ gitops_argocd_install_result.changed }}
 
 - name: Wait for ArgoCD server to be ready
   kubernetes.core.k8s_info:

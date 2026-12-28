@@ -33,10 +33,6 @@
     installed_containerd_version: "none"
   when: installed_containerd_version_raw.rc != 0
 
-- name: Display the extracted version number
-  ansible.builtin.debug:
-    var: installed_containerd_version
-
 # Only proceed with containerd installation/update if version differs
 - name: Install or update containerd
   when: installed_containerd_version != containerd_version
