@@ -20,7 +20,7 @@ jobs:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install dependencies
-        run: task setup
+        run: uv sync --group lint
 
       - name: Run ansible-lint
         run: task lint

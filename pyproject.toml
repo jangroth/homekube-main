@@ -8,3 +8,8 @@ dependencies = [
     "kubernetes>=31.0.0",
 ]
 
+
+[dependency-groups]
+lint = [
+    "ansible>=14,<15",
+]
