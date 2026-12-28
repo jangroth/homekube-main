@@ -59,6 +59,7 @@
   command: swapon --show=NAME --noheadings
   register: active_swap
   changed_when: false
+  check_mode: false
 
 - name: Enable swapfile
   command: swapon /var/swap.img
