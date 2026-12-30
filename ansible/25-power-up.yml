@@ -43,6 +43,20 @@
         {{ kubectl }} -n longhorn-system wait --for=condition=Available deploy --all --timeout=900s
       changed_when: false
 
+    # Without an RTC battery the clock starts stale, which would break the reconciledAt check below
+    - name: Wait for pi0's clock to be NTP-synchronised
+      ansible.builtin.command: timedatectl show -p NTPSynchronized --value
+      register: _ntp
+      until: _ntp.stdout == 'yes'
+      retries: 60
+      delay: 5
+      changed_when: false
+
+    - name: Record when ArgoCD was unpaused
+      ansible.builtin.command: date -u +%Y-%m-%dT%H:%M:%SZ
+      register: _unpaused_at
+      changed_when: false
+
     - name: Read ArgoCD application controller replicas
       ansible.builtin.command: >-
         {{ kubectl }} -n argocd get sts argocd-application-controller -o jsonpath={.spec.replicas}
@@ -55,8 +69,14 @@
       when: _argocd_replicas.stdout == '0'
       changed_when: true
 
-    # root-app has no automated sync, so its sync status is reported, not awaited
-    - name: Wait for every Application to be Healthy and Synced
+    - name: Wait for the ArgoCD application controller to run
+      ansible.builtin.command: >-
+        {{ kubectl }} -n argocd rollout status sts/argocd-application-controller --timeout=600s
+      changed_when: false
+
+    # Status from before the shutdown still reads Healthy/Synced, so only a fresh reconcile counts.
+    # root-app has no automated sync, so its sync status is reported, not awaited.
+    - name: Wait for every Application to be reconciled, Healthy and Synced
       ansible.builtin.command: >-
         {{ kubectl }} -n argocd get applications.argoproj.io -o json
       register: _apps
@@ -64,6 +84,9 @@
         _apps.rc == 0
         and ((_apps.stdout | from_json)['items']
              | rejectattr('status.health.status', 'defined') | list | length) == 0
+        and ((_apps.stdout | from_json)['items']
+             | map(attribute='status.reconciledAt', default='')
+             | select('lt', _unpaused_at.stdout) | list | length) == 0
         and ((_apps.stdout | from_json)['items']
              | rejectattr('status.health.status', 'eq', 'Healthy') | list | length) == 0
         and ((_apps.stdout | from_json)['items']

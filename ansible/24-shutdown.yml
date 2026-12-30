@@ -80,52 +80,64 @@
         fail_msg: "Preview only. Re-run with -e confirm_shutdown=yes to shut down."
         success_msg: "Confirmed — shutting down the cluster"
 
-    - name: Pause ArgoCD
-      ansible.builtin.command: >-
-        {{ kubectl }} -n argocd scale sts argocd-application-controller --replicas=0
-      changed_when: true
+    - name: Scale down and cordon
+      block:
+        - name: Pause ArgoCD
+          ansible.builtin.command: >-
+            {{ kubectl }} -n argocd scale sts argocd-application-controller --replicas=0
+          changed_when: true
 
-    # Otherwise self-heal can undo the scale-down below
-    - name: Wait for the ArgoCD application controller to stop
-      ansible.builtin.command: >-
-        {{ kubectl }} -n argocd wait --for=delete pod
-        -l app.kubernetes.io/name=argocd-application-controller --timeout=180s
-      changed_when: false
+        # Otherwise self-heal can undo the scale-down below
+        - name: Wait for the ArgoCD application controller to stop
+          ansible.builtin.command: >-
+            {{ kubectl }} -n argocd get pods
+            -l app.kubernetes.io/name=argocd-application-controller -o name
+          register: _controller_pods
+          until: _controller_pods.rc == 0 and _controller_pods.stdout == ''
+          retries: 36
+          delay: 5
+          changed_when: false
 
-    - name: Scale Deployments and StatefulSets to 0
-      ansible.builtin.command: >-
-        {{ kubectl }} -n {{ item.namespace }} scale {{ item.kind | lower }} {{ item.name }} --replicas=0
-      loop: "{{ workloads | selectattr('kind', 'in', ['Deployment', 'StatefulSet']) | list }}"
-      loop_control:
-        label: "{{ item.namespace }}/{{ item.name }}"
-      changed_when: true
+        - name: Scale Deployments and StatefulSets to 0
+          ansible.builtin.command: >-
+            {{ kubectl }} -n {{ item.namespace }} scale {{ item.kind | lower }} {{ item.name }} --replicas=0
+          loop: "{{ workloads | selectattr('kind', 'in', ['Deployment', 'StatefulSet']) | list }}"
+          loop_control:
+            label: "{{ item.namespace }}/{{ item.name }}"
+          changed_when: true
 
-    # The operator reverts a direct scale of its statefulset
-    - name: Scale operator-managed Prometheus to 0
-      ansible.builtin.command: >-
-        {{ kubectl }} -n {{ item.namespace }} patch prometheus.monitoring.coreos.com {{ item.name }}
-        --type merge -p '{"spec":{"replicas":0}}'
-      loop: "{{ workloads | selectattr('kind', 'eq', 'Prometheus') | list }}"
-      loop_control:
-        label: "{{ item.namespace }}/{{ item.name }}"
-      changed_when: true
+        # The operator reverts a direct scale of its statefulset
+        - name: Scale operator-managed Prometheus to 0
+          ansible.builtin.command: >-
+            {{ kubectl }} -n {{ item.namespace }} patch prometheus.monitoring.coreos.com {{ item.name }}
+            --type merge -p '{"spec":{"replicas":0}}'
+          loop: "{{ workloads | selectattr('kind', 'eq', 'Prometheus') | list }}"
+          loop_control:
+            label: "{{ item.namespace }}/{{ item.name }}"
+          changed_when: true
 
-    - name: Wait for every Longhorn volume to detach
-      ansible.builtin.command: >-
-        {{ kubectl }} -n longhorn-system get volumes.longhorn.io -o json
-      register: _lh_detach
-      until: >-
-        _lh_detach.rc == 0
-        and ((_lh_detach.stdout | from_json)['items']
-             | rejectattr('status.state', 'eq', 'detached') | list | length) == 0
-      retries: 60
-      delay: 10
-      changed_when: false
+        - name: Wait for every Longhorn volume to detach
+          ansible.builtin.command: >-
+            {{ kubectl }} -n longhorn-system get volumes.longhorn.io -o json
+          register: _lh_detach
+          until: >-
+            _lh_detach.rc == 0
+            and ((_lh_detach.stdout | from_json)['items']
+                 | rejectattr('status.state', 'eq', 'detached') | list | length) == 0
+          retries: 60
+          delay: 10
+          changed_when: false
 
-    - name: Cordon all nodes
-      ansible.builtin.command: >-
-        {{ kubectl }} cordon {{ groups['all_nodes'] | join(' ') }}
-      changed_when: true
+        - name: Cordon all nodes
+          ansible.builtin.command: >-
+            {{ kubectl }} cordon {{ groups['all_nodes'] | join(' ') }}
+          changed_when: true
+      rescue:
+        - name: Report how to recover
+          ansible.builtin.fail:
+            msg: >-
+              Shutdown stopped part-way: ArgoCD may be paused and workloads at 0.
+              Fix the failure and re-run, or run task 25-power-up to restore the cluster.
 
 - name: Power off data plane
   hosts: data_plane

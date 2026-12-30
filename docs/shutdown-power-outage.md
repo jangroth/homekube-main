@@ -11,6 +11,8 @@ ArgoCD self-heals every app, so the shutdown pauses it; `task 25-power-up` unpau
 3. Shut down: `task 24-shutdown -- -e confirm_shutdown=yes`
 4. Wait for the green LEDs to stop, then cut power.
 
+If the shutdown fails part-way, ArgoCD may be left paused with workloads at 0: fix the cause and re-run, or `task 25-power-up` to restore the cluster.
+
 ## Power-up (human step)
 
 1. Power the switch, then pi0, then pi1–pi3.
