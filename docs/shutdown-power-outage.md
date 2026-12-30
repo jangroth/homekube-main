@@ -15,7 +15,7 @@ If the shutdown fails part-way, ArgoCD may be left paused with workloads at 0: f
 
 ## Power-up (human step)
 
-1. Power the switch, then pi0, then pi1–pi3.
+1. Power the switch and the pis; all at once is fine, pi1–pi3's kubelets retry until pi0's API is up.
 2. `task 25-power-up`. It waits for the nodes, uncordons them, unpauses ArgoCD, and returns once every Application is `Healthy` and every volume `healthy`.
 3. `root-app` has no automated sync: if the task reports it `OutOfSync` (changes merged while the cluster was down), review and sync it from the ArgoCD UI.
 
