@@ -1,0 +1,113 @@
+---
+# Brings the cluster back after 24-shutdown.yml, once the pis are powered on.
+# Also safe after an unplanned outage: every step is a no-op when already done.
+# ArgoCD restores the replica counts 24-shutdown scaled to 0.
+- name: Bring the cluster back
+  hosts: control_plane
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    kubeconfig: /etc/kubernetes/admin.conf
+    kubectl: kubectl --kubeconfig {{ kubeconfig }}
+
+  tasks:
+    - name: Wait for pi0 to answer SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 900
+
+    # pi0's API server is a static pod and returns after SSH does
+    - name: Wait for the Kubernetes API to respond
+      ansible.builtin.command: >-
+        {{ kubectl }} get --raw /readyz
+      register: _readyz
+      until: _readyz.rc == 0
+      retries: 60
+      delay: 10
+      changed_when: false
+
+    - name: Wait for all nodes to report Ready
+      ansible.builtin.command: >-
+        {{ kubectl }} wait --for=condition=Ready nodes --all --timeout=900s
+      changed_when: false
+
+    - name: Uncordon all nodes
+      ansible.builtin.command: >-
+        {{ kubectl }} uncordon {{ groups['all_nodes'] | join(' ') }}
+      register: _uncordon
+      changed_when: _uncordon.stdout_lines | reject('search', 'already uncordoned') | list | length > 0
+
+    # Volumes cannot attach until the CSI sidecars are up
+    - name: Wait for Longhorn deployments to be available
+      ansible.builtin.command: >-
+        {{ kubectl }} -n longhorn-system wait --for=condition=Available deploy --all --timeout=900s
+      changed_when: false
+
+    - name: Read ArgoCD application controller replicas
+      ansible.builtin.command: >-
+        {{ kubectl }} -n argocd get sts argocd-application-controller -o jsonpath={.spec.replicas}
+      register: _argocd_replicas
+      changed_when: false
+
+    - name: Unpause ArgoCD
+      ansible.builtin.command: >-
+        {{ kubectl }} -n argocd scale sts argocd-application-controller --replicas=1
+      when: _argocd_replicas.stdout == '0'
+      changed_when: true
+
+    # root-app has no automated sync, so its sync status is reported, not awaited
+    - name: Wait for every Application to be Healthy and Synced
+      ansible.builtin.command: >-
+        {{ kubectl }} -n argocd get applications.argoproj.io -o json
+      register: _apps
+      until: >-
+        _apps.rc == 0
+        and ((_apps.stdout | from_json)['items']
+             | rejectattr('status.health.status', 'defined') | list | length) == 0
+        and ((_apps.stdout | from_json)['items']
+             | rejectattr('status.health.status', 'eq', 'Healthy') | list | length) == 0
+        and ((_apps.stdout | from_json)['items']
+             | rejectattr('metadata.name', 'eq', 'root-app')
+             | rejectattr('status.sync.status', 'eq', 'Synced') | list | length) == 0
+      retries: 90
+      delay: 20
+      changed_when: false
+
+    # A single healthy sample proves nothing: a rejoining node starts a second wave of churn
+    - name: Wait for Longhorn volumes to be healthy and stay healthy
+      ansible.builtin.command: >-
+        {{ kubectl }} -n longhorn-system get volumes.longhorn.io -o json
+      register: _lh
+      until: >-
+        _lh.rc == 0
+        and ((_lh.stdout | from_json)['items']
+             | rejectattr('status.state', 'eq', 'detached')
+             | rejectattr('status.robustness', 'eq', 'healthy')
+             | list | length) == 0
+      retries: 90
+      delay: 20
+      changed_when: false
+      loop: [1, 2, 3]
+      loop_control:
+        pause: 45
+        label: "confirmation {{ item }}/3"
+
+    - name: Delete pods left Failed by the power-off
+      ansible.builtin.command: >-
+        {{ kubectl }} delete pods -A --field-selector=status.phase=Failed
+      register: _failed_pods
+      changed_when: "'deleted' in _failed_pods.stdout"
+
+    - name: Read root-app sync status
+      ansible.builtin.command: >-
+        {{ kubectl }} -n argocd get applications.argoproj.io root-app
+        -o jsonpath={.status.sync.status}
+      register: _root_sync
+      changed_when: false
+
+    - name: Report root-app sync status
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'root-app is in sync — cluster is back.'
+             if _root_sync.stdout == 'Synced' else
+             'root-app is ' ~ _root_sync.stdout ~ ': changes merged while the cluster was down. Review and sync it from the ArgoCD UI.' }}
