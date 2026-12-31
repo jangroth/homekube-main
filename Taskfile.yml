@@ -80,6 +80,16 @@ tasks:
     dir: "{{.ANSIBLE_DIR}}"
     cmd: uv run ansible-playbook 23-rolling-reboot.yml {{.CLI_ARGS}}
 
+  24-shutdown:
+    desc: "Stop volume-backed workloads and power off the cluster (preview unless CLI_ARGS has -e confirm_shutdown=yes)"
+    dir: "{{.ANSIBLE_DIR}}"
+    cmd: uv run ansible-playbook 24-shutdown.yml {{.CLI_ARGS}}
+
+  25-power-up:
+    desc: "Bring the cluster back after 24-shutdown once the pis are powered on: uncordon, unpause ArgoCD, wait for health"
+    dir: "{{.ANSIBLE_DIR}}"
+    cmd: uv run ansible-playbook 25-power-up.yml {{.CLI_ARGS}}
+
   verify-drift:
     desc: "Verify runtime matches declared state (read-only, non-zero on drift)"
     dir: "{{.ANSIBLE_DIR}}"
